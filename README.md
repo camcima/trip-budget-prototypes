@@ -6,6 +6,6 @@ The three alternatives explore different ways for a group of friends to agree on
 
 - `alternativeA.png`
 - `alternativeB.png`
-- `alternativeC.png` (coming soon)
+- `alternativeC.png`
 
 These are medium-fidelity prototypes created for coursework; they are not real products.
