@@ -1,0 +1,19 @@
+README.md
+  s_afc137b0e78a74::t_c91ee9f51b42d3 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "95edd001affcae1a7e6c2984154ff270150b28c6",
+  "prompts": {},
+  "sessions": {
+    "s_afc137b0e78a74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16d69f83-22d8-4684-819e-7ba2beb6c0ce",
+        "model": "unknown"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
