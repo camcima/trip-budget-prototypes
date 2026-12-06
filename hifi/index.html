@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trip Budget</title>
+<meta name="description" content="High-fidelity prototype: agree on a group trip budget by category without sharing private numbers.">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trip Budget">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   DESIGN TOKENS
+   ===================================================================== */
+:root {
+  --primary: #2F5BEA;          /* main actions (white text = 5.5:1) */
+  --primary-hover: #2449C7;
+  --primary-tint: #EEF2FE;
+
+  --text: #111827;
+  --text-2: #6B7280;           /* secondary text on white (4.8:1) */
+  --text-2-card: #4B5563;      /* secondary text on #F3F4F6 cards — #6B7280 is only 4.4:1 there */
+  --card: #F3F4F6;
+  --border: #E5E7EB;
+  --border-input: #6B7280;     /* input outlines need ≥3:1 against the card (WCAG 1.4.11) */
+  --bg: #FFFFFF;
+
+  /* Status hues from the spec are used for borders/fills; the *-ink shades
+     carry text so labels meet AA contrast. Never color alone: icon + label. */
+  --pending: #F59E0B; --pending-ink: #92400E; --pending-tint: #FFFBEB;
+  --ok: #16A34A;      --ok-ink: #166534;      --ok-tint: #F0FDF4;
+  --none: #9CA3AF;    --none-ink: #374151;    --none-tint: #F9FAFB;
+  --error: #B91C1C;
+
+  --r-card: 12px; --r-btn: 10px; --r-chip: 999px;
+  --shadow: 0 1px 2px rgba(17,24,39,.06), 0 2px 6px rgba(17,24,39,.06);
+
+  --fs-title: 24px; --fs-section: 20px; --fs-body: 16px; --fs-caption: 13px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: var(--fs-body); line-height: 1.5; color: var(--text);
+  background: #E9ECF2;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+[hidden] { display: none !important; }
+
+/* =====================================================================
+   SHELL: phone frame on desktop, full screen on a phone
+   ===================================================================== */
+.stage { min-height: 100%; display: flex; align-items: center; justify-content: center; gap: 32px; padding: 24px; flex-wrap: wrap; }
+.device-wrap { flex: none; }
+.device {
+  width: 414px; height: 868px;              /* 390×844 screen + 12px bezel */
+  border: 12px solid #111827; border-radius: 56px; background: var(--bg);
+  box-shadow: 0 24px 64px rgba(17,24,39,.25);
+  overflow: hidden; position: relative; transform-origin: top left;
+  display: flex; flex-direction: column;
+}
+.statusbar {
+  flex: none; height: 44px; padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
+  font-size: 15px; font-weight: 600; background: var(--bg);
+}
+.statusbar .sb-icons { display: flex; gap: 6px; align-items: center; }
+.viewport { flex: 1; position: relative; min-height: 0; }
+
+@media (max-width: 520px), (display-mode: standalone) {
+  body { background: var(--bg); }
+  .stage { padding: 0; display: block; }
+  .device-wrap { width: auto !important; height: auto !important; }
+  .device {
+    width: 100vw; height: 100vh; height: 100dvh; border: 0; border-radius: 0; box-shadow: none; transform: none !important;
+  }
+  .statusbar { display: none; }
+  .viewport { padding-top: env(safe-area-inset-top); }
+}
+
+/* =====================================================================
+   SCREENS
+   ===================================================================== */
+.screen { position: absolute; inset: 0; display: none; flex-direction: column; background: var(--bg); }
+.screen.active { display: flex; animation: enter .22s ease-out; }
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .screen.active { animation: none; } * { transition: none !important; } }
+
+.app-bar {
+  flex: none; min-height: 56px; display: flex; align-items: center; gap: 8px;
+  padding: 4px 16px 4px 8px; border-bottom: 1px solid var(--border); background: var(--bg);
+}
+.app-bar .t1 { font-size: var(--fs-body); font-weight: 600; line-height: 1.25; }
+.app-bar .t2 { font-size: var(--fs-caption); color: var(--text-2); line-height: 1.3; }
+.icon-btn {
+  width: 44px; height: 44px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: var(--r-btn); background: none; color: var(--text);
+}
+.icon-btn:hover { background: var(--card); }
+.icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.icon.sm { width: 20px; height: 20px; }
+
+.body { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 20px 32px; display: flex; flex-direction: column; gap: 16px; }
+.body > * { flex-shrink: 0; }
+.footer {
+  flex: none; display: flex; flex-direction: column; gap: 8px;
+  padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--bg);
+}
+.stack-4 { display: flex; flex-direction: column; gap: 4px; }
+.stack-8 { display: flex; flex-direction: column; gap: 8px; }
+
+/* Type */
+.title { font-size: var(--fs-title); line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+[tabindex="-1"]:focus { outline: none; }
+.section-title { font-size: var(--fs-section); line-height: 1.4; font-weight: 600; margin: 0; }
+.lead { font-size: var(--fs-body); color: var(--text-2); margin: 0; }
+.caption { font-size: var(--fs-caption); line-height: 1.4; color: var(--text-2); margin: 0; }
+.card .caption, .card .muted { color: var(--text-2-card); }
+.strong { font-weight: 600; }
+
+/* Cards */
+.card { background: var(--card); border-radius: var(--r-card); padding: 16px; box-shadow: var(--shadow); }
+.card.accent { background: var(--primary-tint); box-shadow: inset 0 0 0 1px rgba(47,91,234,.35), var(--shadow); }
+.card.white { background: var(--bg); box-shadow: inset 0 0 0 1px var(--border), var(--shadow); }
+.card.white .caption { color: var(--text-2); }
+
+/* Buttons */
+.btn {
+  width: 100%; height: 48px; padding: 0 16px; border-radius: var(--r-btn);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: var(--fs-body); font-weight: 600; border: 0; transition: background .15s;
+}
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-secondary { background: var(--bg); color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); }
+.btn-secondary:hover { background: var(--primary-tint); }
+.btn-compact { width: auto; height: 44px; padding: 0 16px; font-size: var(--fs-body); }
+.btn[disabled] { cursor: default; }
+.btn-secondary[disabled] { color: var(--ok-ink); box-shadow: inset 0 0 0 1.5px var(--ok); background: var(--ok-tint); }
+
+/* Chips — always icon + text */
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; flex: none;
+  border-radius: var(--r-chip); font-size: var(--fs-caption); font-weight: 600; white-space: nowrap;
+  border: 1px solid;
+}
+.chip .g { font-size: 14px; line-height: 1; }
+.chip.ok      { color: var(--ok-ink);      background: var(--ok-tint);      border-color: var(--ok); }
+.chip.pending { color: var(--pending-ink); background: var(--pending-tint); border-color: var(--pending); }
+.chip.none    { color: var(--none-ink);    background: var(--none-tint);    border-color: var(--none); }
+.chip.info    { color: var(--primary);     background: var(--primary-tint); border-color: rgba(47,91,234,.4); }
+
+/* =====================================================================
+   SCREEN 1 · generic messaging app (context, not part of the product)
+   ===================================================================== */
+.chat-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px 6px 8px; border-bottom: 1px solid var(--border); }
+.chat-head .t1 { font-weight: 600; line-height: 1.25; }
+.chat-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; background: #F8F9FB; }
+.day-sep { align-self: center; font-size: var(--fs-caption); color: var(--text-2); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-chip); padding: 2px 12px; margin: 4px 0 8px; }
+.msg { display: flex; gap: 8px; align-items: flex-end; max-width: 86%; }
+.msg.out { align-self: flex-end; flex-direction: row-reverse; }
+.bubble { background: var(--bg); border: 1px solid var(--border); border-radius: 16px 16px 16px 4px; padding: 8px 12px; }
+.msg.out .bubble { background: var(--primary); color: #fff; border-color: var(--primary); border-radius: 16px 16px 4px 16px; }
+.bubble .who { font-size: var(--fs-caption); font-weight: 600; color: var(--text-2); }
+.bubble .time { font-size: 12px; color: var(--text-2); text-align: right; margin-top: 2px; }
+.msg.out .bubble .time { color: #E0E7FF; }
+.invite {
+  background: var(--bg); border-radius: var(--r-card); overflow: hidden; margin-top: 8px; width: 248px;
+  box-shadow: inset 0 0 0 1px var(--border), var(--shadow); color: var(--text);
+}
+.invite-top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--primary-tint); font-size: var(--fs-caption); font-weight: 600; color: var(--primary); }
+.invite-top .app-glyph { width: 20px; height: 20px; border-radius: 6px; background: var(--primary); display: grid; place-items: center; }
+.invite-main { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.invite-main .strong { line-height: 1.35; }
+.chat-input { flex: none; display: flex; gap: 8px; align-items: center; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.chat-input .fake { flex: 1; height: 40px; border-radius: var(--r-chip); border: 1px solid var(--border); padding: 0 16px; display: flex; align-items: center; color: var(--text-2); }
+.result-msg { margin-top: 4px; background: rgba(255,255,255,.14); border-radius: 8px; padding: 8px; font-size: var(--fs-caption); }
+
+/* Avatars */
+.avatar {
+  width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  font-size: var(--fs-body); font-weight: 600;
+}
+.avatar.sm { width: 32px; height: 32px; font-size: var(--fs-caption); }
+.av-you  { background: #DBEAFE; color: #1E3A8A; }
+.av-alex { background: #FCE7F3; color: #831843; }
+.av-sam  { background: #DCFCE7; color: #14532D; }
+.av-group { background: var(--primary); color: #fff; }
+
+/* =====================================================================
+   SCREEN 2 · private range
+   ===================================================================== */
+.privacy { display: flex; gap: 12px; align-items: flex-start; }
+.privacy .icon { color: var(--primary); margin-top: 2px; }
+.revisit-note { display: flex; gap: 12px; align-items: flex-start; background: var(--pending-tint); border: 1px solid var(--pending); border-radius: var(--r-card); padding: 12px 16px; }
+.revisit-note .caption { color: var(--pending-ink); }
+
+.range-card { display: flex; flex-direction: column; gap: 16px; }
+.range-card.flag { box-shadow: inset 0 0 0 2px var(--pending), var(--shadow); }
+.cat-head { display: flex; gap: 12px; align-items: center; }
+.cat-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--bg); color: var(--primary); display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1px var(--border); }
+.cat-head h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
+.total-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.total-head h3 { margin: 0; font-size: var(--fs-section); font-weight: 600; }
+
+.range-values { display: flex; gap: 8px; align-items: flex-end; }
+.num { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.num label { font-size: var(--fs-caption); font-weight: 600; color: var(--text-2-card); }
+.field {
+  display: flex; align-items: center; height: 48px; padding: 0 12px; gap: 4px;
+  background: var(--bg); border: 1px solid var(--border-input); border-radius: var(--r-btn);
+}
+.field:focus-within { outline: 3px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
+.field span { color: var(--text-2); font-weight: 600; }
+.field input { width: 100%; min-width: 0; border: 0; background: transparent; font-size: var(--fs-body); font-weight: 600; padding: 0; }
+.field input:focus { outline: none; }
+.dash { height: 48px; display: grid; place-items: center; color: var(--text-2-card); }
+
+.dual { position: relative; height: 44px; }
+.dual .track { position: absolute; left: 14px; right: 14px; top: 20px; height: 4px; border-radius: 2px; background: #D1D5DB; }
+.dual .sel { position: absolute; top: 20px; height: 4px; border-radius: 2px; background: var(--primary); }
+.dual input[type=range] {
+  position: absolute; left: 0; top: 0; width: 100%; height: 44px; margin: 0;
+  background: none; pointer-events: none; -webkit-appearance: none; appearance: none;
+}
+.dual input[type=range]:focus { outline: none; }
+.dual input[type=range]::-webkit-slider-runnable-track { background: none; height: 44px; }
+.dual input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; pointer-events: auto; width: 28px; height: 28px; margin-top: 8px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--primary); box-shadow: 0 1px 3px rgba(17,24,39,.25); cursor: grab;
+}
+.dual input[type=range]::-moz-range-thumb {
+  pointer-events: auto; width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--primary); box-shadow: 0 1px 3px rgba(17,24,39,.25); cursor: grab;
+}
+.dual input[type=range]::-moz-range-track { background: none; }
+.dual input[type=range]:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--primary); outline-offset: 2px; }
+.dual input[type=range]:focus-visible::-moz-range-thumb { outline: 3px solid var(--primary); outline-offset: 2px; }
+.error { font-size: var(--fs-caption); color: var(--error); margin: 0; font-weight: 600; }
+.error:empty { display: none; }
+
+/* Compact budget-entry screen */
+#s2 .body { padding: 16px 20px 24px; gap: 8px; }
+.privacy-line { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: var(--fs-caption); color: var(--text-2); }
+.privacy-line .icon { color: var(--primary); }
+#s2 .range-card { padding: 12px; gap: 8px; }
+.range-label { margin: 0; font-size: var(--fs-body); font-weight: 700; }
+#s2 .cat-head { gap: 8px; }
+#s2 .cat-head h3 { font-size: var(--fs-body); }
+#s2 .cat-head h3 .caption { font-weight: 400; margin-left: 4px; }
+#s2 .cat-icon { width: 28px; height: 28px; border-radius: 8px; }
+#s2 .field { flex: 1; min-width: 0; height: 44px; padding: 0 12px; cursor: text; }
+#s2 .field .fl { font-size: var(--fs-caption); font-weight: 600; color: var(--text-2); margin-right: 4px; }
+#s2 .dash { height: 44px; }
+#s2 .dual { margin: -4px 0; }
+#s2 .revisit-note { padding: 8px 12px; align-items: center; }
+.total-strip { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.total-strip .amt { font-size: var(--fs-section); font-weight: 700; }
+
+/* =====================================================================
+   STATUS (collapsible member list)
+   ===================================================================== */
+.status-card { padding: 0; overflow: hidden; }
+.collapse-toggle {
+  width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; text-align: left;
+  padding: 16px; background: none; border: 0; border-radius: var(--r-card);
+}
+.collapse-toggle .summary { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.collapse-toggle .summary .strong { line-height: 1.3; }
+.toggle-hint { display: flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 600; color: var(--primary); white-space: nowrap; }
+.toggle-hint .icon { transition: transform .2s; }
+[aria-expanded="true"] .toggle-hint .icon { transform: rotate(180deg); }
+.bar { height: 8px; border-radius: 4px; background: #D1D5DB; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--primary); border-radius: 4px; transition: width .3s; }
+.bar.green > span { background: var(--ok); }
+.member-list { padding: 0 16px 4px; }
+.member { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); min-height: 60px; }
+.member .avatar { width: 32px; height: 32px; font-size: var(--fs-caption); }
+.member .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member .name { font-weight: 600; line-height: 1.3; }
+.member .name .you { font-weight: 400; color: var(--text-2-card); }
+.member .remind { padding: 0 12px; gap: 4px; font-size: var(--fs-caption); }
+
+/* =====================================================================
+   RESULTS & BREAKDOWN
+   ===================================================================== */
+.hero { text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 24px 16px; }
+.hero .label { font-size: var(--fs-caption); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2-card); }
+.hero .target { font-size: 28px; font-weight: 700; line-height: 1.2; color: var(--primary); letter-spacing: -0.02em; }
+.hero .target small { font-size: var(--fs-body); font-weight: 400; color: var(--text-2-card); letter-spacing: 0; }
+.hero .range { font-size: var(--fs-body); }
+.bd { display: flex; flex-direction: column; }
+.bd-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.bd-row:first-child { border-top: 0; padding-top: 0; }
+.bd-row .cat-icon { width: 32px; height: 32px; border-radius: 8px; }
+.bd-row .cat-icon .icon { width: 18px; height: 18px; }
+.bd-row .lbl { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bd-row .amt { font-weight: 600; text-align: right; }
+.bd-row.total { border-top: 2px solid var(--text); padding-bottom: 0; }
+.bd-row.total .lbl > span:first-child, .bd-row.total .amt { font-weight: 700; }
+.inline-chip { display: inline-flex; margin-top: 4px; }
+
+.status-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); }
+.status-row:first-child { border-top: 0; padding-top: 0; }
+.status-row:last-child { padding-bottom: 0; }
+
+/* Compromise options */
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 8px; }
+.option {
+  display: flex; gap: 12px; align-items: flex-start; cursor: pointer; margin-top: 8px;
+  background: var(--bg); border-radius: var(--r-card); padding: 16px; box-shadow: inset 0 0 0 1px var(--border), var(--shadow);
+}
+.option:has(input:checked) { box-shadow: inset 0 0 0 2px var(--primary), var(--shadow); background: #FAFBFF; }
+.option:has(input:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+.option input { width: 24px; height: 24px; margin: 0; accent-color: var(--primary); flex: none; }
+.option .content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.option .tradeoff-box { margin-top: 8px; background: var(--card); border-radius: 10px; padding: 12px; }
+.option .tradeoff-box .caption { color: var(--text-2-card); }
+
+.big-icon { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; align-self: center; }
+.big-icon.ok { background: var(--ok-tint); color: var(--ok); box-shadow: inset 0 0 0 2px var(--ok); }
+.big-icon.primary { background: var(--primary-tint); color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }
+.big-icon .icon { width: 32px; height: 32px; stroke-width: 2.5; }
+.center { text-align: center; }
+
+/* Toast */
+.toast {
+  position: absolute; left: 50%; bottom: 104px; transform: translate(-50%, 8px); z-index: 20;
+  background: var(--text); color: #fff; padding: 12px 16px; border-radius: var(--r-btn);
+  font-size: var(--fs-caption); font-weight: 600; display: flex; gap: 8px; align-items: center;
+  opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; max-width: calc(100% - 40px);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* =====================================================================
+   DEMO CONTROLS (Wizard-of-Oz stand-in for other members; H hides)
+   ===================================================================== */
+.demo {
+  width: 280px; background: var(--bg); border-radius: var(--r-card); padding: 16px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 16px; font-size: var(--fs-caption);
+}
+.demo h2 { font-size: var(--fs-body); margin: 0; }
+.demo .grp { display: flex; flex-direction: column; gap: 8px; }
+.demo .grp-title { font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; }
+.demo .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.demo button, .demo label.seg {
+  min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card);
+  font-size: var(--fs-caption); font-weight: 600; display: inline-flex; align-items: center; gap: 4px;
+}
+.demo button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.demo label.seg:has(input:checked) { background: var(--primary); border-color: var(--primary); color: #fff; }
+.demo label.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.demo-fab {
+  display: none; position: fixed; right: 8px; top: calc(8px + env(safe-area-inset-top)); z-index: 50;
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: rgba(255,255,255,.92);
+  box-shadow: var(--shadow); place-items: center; color: var(--text-2);
+}
+body.demo-hidden .demo, body.demo-hidden .demo-fab { display: none !important; }
+
+@media (max-width: 520px), (display-mode: standalone) {
+  .demo-fab { display: grid; }
+  .demo {
+    position: fixed; left: 8px; right: 8px; bottom: 8px; width: auto; z-index: 60;
+    max-height: 70dvh; overflow-y: auto; box-shadow: 0 12px 40px rgba(17,24,39,.3); display: none;
+  }
+  body.demo-open .demo { display: flex; }
+}
+</style>
+</head>
+<body>
+
+<!-- Icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-bed" viewBox="0 0 24 24"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></symbol>
+  <symbol id="i-food" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22"/><path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></symbol>
+  <symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h11"/><path d="M4 17h7"/></symbol>
+</svg>
+
+<div class="stage">
+  <div class="device-wrap" id="device-wrap">
+    <div class="device" id="device">
+      <div class="statusbar" aria-hidden="true">
+        <span>9:41</span>
+        <span class="sb-icons">
+          <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#111827"/><rect x="5" y="5" width="3" height="7" rx="1" fill="#111827"/><rect x="10" y="2" width="3" height="10" rx="1" fill="#111827"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#111827"/></svg>
+          <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="#111827"/><rect x="2" y="2" width="17" height="8" rx="2" fill="#111827"/><rect x="24" y="4" width="2" height="4" rx="1" fill="#111827"/></svg>
+        </span>
+      </div>
+
+      <main class="viewport" id="viewport">
+
+        <!-- ============ 1 · Invitation in the chat ============ -->
+        <section class="screen" id="s1" aria-labelledby="s1-title">
+          <header class="chat-head">
+            <button class="icon-btn" aria-label="Back to chats" data-noop><svg class="icon"><use href="#i-back"/></svg></button>
+            <div class="avatar av-group" aria-hidden="true">TM</div>
+            <div>
+              <div class="t1" id="s1-title" tabindex="-1">Team Machop</div>
+              <div class="caption">Alex, Sam, You</div>
+            </div>
+          </header>
+          <div class="chat-body" id="chat-body">
+            <div class="day-sep">Today</div>
+            <div class="msg">
+              <div class="avatar sm av-sam" aria-hidden="true">S</div>
+              <div class="bubble"><div class="who">Sam</div>NYC in March is happening!! 🗽<div class="time">9:31</div></div>
+            </div>
+            <div class="msg">
+              <div class="avatar sm av-alex" aria-hidden="true">A</div>
+              <div class="bubble"><div class="who">Alex</div>Before anyone books, let's agree on a budget. Add your range here — nobody sees your numbers:
+                <div class="invite">
+                  <div class="invite-top"><span class="app-glyph" aria-hidden="true"><svg class="icon" style="width:14px;height:14px;stroke:#fff"><use href="#i-bars"/></svg></span>Trip Budget</div>
+                  <div class="invite-main">
+                    <div class="strong">What's your budget for the NYC trip?</div>
+                    <div class="caption">🔒 Private · 4 categories · about 1 min</div>
+                    <button class="btn btn-primary" id="open-invite">Add my range</button>
+                  </div>
+                </div>
+                <div class="time">9:38</div>
+              </div>
+            </div>
+            <div id="chat-extra"></div>
+          </div>
+          <div class="chat-input" aria-hidden="true">
+            <div class="fake">Message</div>
+            <span class="icon-btn"><svg class="icon"><use href="#i-send"/></svg></span>
+          </div>
+        </section>
+
+        <!-- ============ 2 · Private range ============ -->
+        <section class="screen" id="s2" aria-labelledby="s2-title">
+          <header class="app-bar">
+            <button class="icon-btn" aria-label="Back to group chat" data-go="1"><svg class="icon"><use href="#i-back"/></svg></button>
+            <div><div class="t1">Trip Budget</div><div class="t2">NYC trip · Team Machop</div></div>
+          </header>
+          <div class="body">
+            <h1 class="title" id="s2-title" tabindex="-1">What's your budget?</h1>
+            <div class="revisit-note" id="revisit-note" hidden>
+              <span aria-hidden="true">⚠️</span>
+              <div class="strong">Please revisit <span id="revisit-cats"></span></div>
+            </div>
+            <p class="privacy-line"><svg class="icon sm" aria-hidden="true"><use href="#i-lock"/></svg>Private — the group never sees your numbers.</p>
+            <section class="card white range-card" aria-labelledby="total-label">
+              <h2 class="range-label" id="total-label">Total per person</h2>
+              <div id="total-range"></div>
+            </section>
+            <div class="stack-8" id="cat-ranges"></div>
+          </div>
+          <footer class="footer">
+            <button class="btn btn-primary" id="submit-btn"><svg class="icon sm"><use href="#i-lock"/></svg>Submit privately</button>
+          </footer>
+        </section>
+
+        <!-- ============ 3 · Submitted ============ -->
+        <section class="screen" id="s3" aria-labelledby="s3-title">
+          <header class="app-bar">
+            <button class="icon-btn" aria-label="Back to group chat" data-go="1"><svg class="icon"><use href="#i-back"/></svg></button>
+            <div><div class="t1">Trip Budget</div><div class="t2">NYC trip · Team Machop</div></div>
+          </header>
+          <div class="body">
+            <div class="big-icon ok" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></div>
+            <div class="stack-8 center">
+              <h1 class="title" id="s3-title" tabindex="-1">Your range is in</h1>
+              <p class="lead">You'll see the result when everyone has answered.</p>
+            </div>
+            <div class="card status-card" id="s3-status"></div>
+            <section class="card" aria-labelledby="mine-title">
+              <div class="total-head" style="margin-bottom:8px">
+                <h2 class="section-title" id="mine-title" style="font-size:var(--fs-body)">Your private answer</h2>
+                <span class="caption">🔒 Only you</span>
+              </div>
+              <div class="bd" id="mine-summary"></div>
+            </section>
+          </div>
+          <footer class="footer">
+            <button class="btn btn-secondary" data-action="edit">Edit my range</button>
+          </footer>
+        </section>
+
+        <!-- ============ 4a · Overlap → target + breakdown → Agree ============ -->
+        <section class="screen" id="s4a" aria-labelledby="s4a-title">
+          <header class="app-bar">
+            <button class="icon-btn" aria-label="Back to group chat" data-go="1"><svg class="icon"><use href="#i-back"/></svg></button>
+            <div><div class="t1">Trip Budget</div><div class="t2">NYC trip · Team Machop</div></div>
+          </header>
+          <div class="body">
+            <div class="stack-8">
+              <h1 class="title" id="s4a-title" tabindex="-1">You have a common budget</h1>
+            </div>
+            <div class="card hero">
+              <span class="label">Group target</span>
+              <span class="target"><span id="s4a-target"></span> <small>per person</small></span>
+              <span class="range">Common range <strong id="s4a-range"></strong></span>
+            </div>
+            <section class="card" aria-labelledby="s4a-bd-title">
+              <h2 class="section-title" id="s4a-bd-title" style="margin-bottom:12px">Breakdown</h2>
+              <div class="bd" id="s4a-breakdown"></div>
+            </section>
+          </div>
+          <footer class="footer">
+            <button class="btn btn-primary" id="agree-btn"></button>
+            <button class="btn btn-secondary" data-action="edit">Update my range</button>
+          </footer>
+        </section>
+
+        <!-- ============ 4b · No overlap → compromise options → choose ============ -->
+        <section class="screen" id="s4b" aria-labelledby="s4b-title">
+          <header class="app-bar">
+            <button class="icon-btn" aria-label="Back to group chat" data-go="1"><svg class="icon"><use href="#i-back"/></svg></button>
+            <div><div class="t1">Trip Budget</div><div class="t2">NYC trip · Team Machop</div></div>
+          </header>
+          <div class="body">
+            <div class="stack-8">
+              <span class="chip none" style="align-self:flex-start"><span class="g" aria-hidden="true">⊘</span>No common range</span>
+              <h1 class="title" id="s4b-title" tabindex="-1">Almost there</h1>
+              <p class="lead" id="s4b-lead"></p>
+            </div>
+            <section class="card" aria-labelledby="s4b-block-title">
+              <h2 class="section-title" id="s4b-block-title" style="margin-bottom:12px">What's blocking agreement</h2>
+              <div id="s4b-status"></div>
+            </section>
+            <fieldset>
+              <legend class="section-title">Choose how to continue</legend>
+              <label class="option">
+                <input type="radio" name="compromise" value="tradeoff" checked>
+                <div class="content">
+                  <span class="strong">Use the suggested trade-off</span>
+                  <span class="caption" id="s4b-tradeoff-desc"></span>
+                  <div class="tradeoff-box">
+                    <div class="bd" id="s4b-breakdown"></div>
+                  </div>
+                </div>
+              </label>
+              <label class="option">
+                <input type="radio" name="compromise" value="revisit">
+                <div class="content">
+                  <span class="strong" id="s4b-revisit-title"></span>
+                  <span class="caption">Everyone updates their range, then we recalculate.</span>
+                </div>
+              </label>
+            </fieldset>
+          </div>
+          <footer class="footer">
+            <button class="btn btn-primary" id="choose-btn"></button>
+          </footer>
+        </section>
+
+        <!-- ============ 5 · Confirmation progress ============ -->
+        <section class="screen" id="s5" aria-labelledby="s5-title">
+          <header class="app-bar">
+            <button class="icon-btn" aria-label="Back to group chat" data-go="1"><svg class="icon"><use href="#i-back"/></svg></button>
+            <div><div class="t1">Trip Budget</div><div class="t2">NYC trip · Team Machop</div></div>
+          </header>
+          <div class="body">
+            <div class="big-icon primary" aria-hidden="true"><svg class="icon"><use href="#i-hourglass"/></svg></div>
+            <div class="stack-8 center">
+              <h1 class="title" id="s5-title" tabindex="-1">Waiting for the group</h1>
+              <p class="lead">You agreed. The budget is confirmed once everyone agrees.</p>
+            </div>
+            <div class="card status-card" id="s5-status"></div>
+            <section class="card" aria-labelledby="s5-bd-title">
+              <div class="total-head" style="margin-bottom:12px">
+                <h2 class="section-title" id="s5-bd-title">Budget you agreed to</h2>
+              </div>
+              <div class="bd" id="s5-breakdown"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ============ 6 · Budget confirmed ============ -->
+        <section class="screen" id="s6" aria-labelledby="s6-title">
+          <header class="app-bar">
+            <button class="icon-btn" aria-label="Back to group chat" data-go="1"><svg class="icon"><use href="#i-back"/></svg></button>
+            <div><div class="t1">Trip Budget</div><div class="t2">NYC trip · Team Machop</div></div>
+          </header>
+          <div class="body">
+            <div class="big-icon ok" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></div>
+            <div class="stack-8 center" style="align-items:center">
+              <span class="chip ok"><span class="g" aria-hidden="true">✓</span>Confirmed</span>
+              <h1 class="title" id="s6-title" tabindex="-1">Budget confirmed</h1>
+              <p class="lead">Everyone in Team Machop agreed.</p>
+            </div>
+            <div class="card hero">
+              <span class="label" id="s6-label">Group target</span>
+              <span class="target"><span id="s6-target"></span> <small>per person</small></span>
+              <span class="range">Range <strong id="s6-range"></strong></span>
+            </div>
+            <section class="card" aria-labelledby="s6-bd-title">
+              <h2 class="section-title" id="s6-bd-title" style="margin-bottom:12px">Breakdown</h2>
+              <div class="bd" id="s6-breakdown"></div>
+            </section>
+            <div class="card status-card" id="s6-status"></div>
+          </div>
+          <footer class="footer">
+            <button class="btn btn-primary" id="share-btn">Share in group chat</button>
+          </footer>
+        </section>
+
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Demo controls: stand in for the other members (Wizard of Oz). Press H to hide. -->
+  <button class="demo-fab" id="demo-fab" aria-label="Prototype controls" aria-expanded="false"><svg class="icon sm"><use href="#i-sliders"/></svg></button>
+  <aside class="demo" id="demo" aria-label="Prototype controls">
+    <div><h2>Prototype controls</h2><p class="caption">Simulates the other members. Press H to hide.</p></div>
+    <div class="grp">
+      <span class="grp-title">Jump to screen</span>
+      <div class="row" id="demo-jump">
+        <button data-jump="1">1 Invite</button>
+        <button data-jump="2">2 Range</button>
+        <button data-jump="3">3 Submitted</button>
+        <button data-jump="4a">4a Overlap</button>
+        <button data-jump="4b">4b No overlap</button>
+        <button data-jump="5">5 Agreeing</button>
+        <button data-jump="6">6 Confirmed</button>
+      </div>
+    </div>
+    <div class="grp">
+      <span class="grp-title">Others' hidden ranges</span>
+      <div class="row">
+        <label class="seg"><input type="radio" name="scenario" value="overlap" checked>Overlap</label>
+        <label class="seg"><input type="radio" name="scenario" value="conflict">No overlap (hotel)</label>
+      </div>
+    </div>
+    <div class="grp">
+      <span class="grp-title">Simulate</span>
+      <div class="row">
+        <button id="sim-submit">Others submit</button>
+        <button id="sim-agree">Next member agrees</button>
+        <button id="sim-reset">Reset</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  /* =====================================================================
+     PROTOTYPE DATA
+     ===================================================================== */
+  const MEMBERS = [
+    { id: "you",  name: "Jordan", initial: "J", you: true },
+    { id: "alex", name: "Alex",   initial: "A" },
+    { id: "sam",  name: "Sam",    initial: "S" },
+  ];
+  const CATS = [
+    { key: "accommodation",  label: "Accommodation",  hint: "Hotel or rental",                icon: "bed",    max: 1500 },
+    { key: "transportation", label: "Transportation", hint: "Flights, Uber, taxi, subway", icon: "plane",  max: 1500 },
+    { key: "activities",     label: "Activities",     hint: "Tours, shows, museums",                      icon: "ticket", max: 800 },
+    { key: "food",           label: "Food",           hint: "Meals and drinks",                   icon: "food",   max: 800 },
+  ];
+  const STEP = 10;                         // category inputs snap to $10
+  const TOTAL_MAX = CATS.reduce((s, c) => s + c.max, 0);
+  const DEFAULT_MINE = { accommodation: [300, 500], transportation: [250, 400], activities: [100, 200], food: [150, 250] };
+  // Hidden answers of the other members (never shown individually).
+  const OTHERS = {
+    overlap: {
+      alex: { accommodation: [350, 550], transportation: [200, 450], activities: [80, 180],  food: [120, 220] },
+      sam:  { accommodation: [250, 450], transportation: [300, 500], activities: [120, 250], food: [150, 300] },
+    },
+    conflict: {   // Sam wants a nicer hotel: accommodation no longer overlaps
+      alex: { accommodation: [350, 550], transportation: [200, 450], activities: [80, 180],  food: [120, 220] },
+      sam:  { accommodation: [520, 700], transportation: [300, 500], activities: [120, 250], food: [150, 300] },
+    },
+  };
+
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const freshState = () => ({
+    screen: "1",
+    scenario: "overlap",
+    mine: clone(DEFAULT_MINE),
+    submitted: { you: false, alex: true, sam: false },
+    agreed: { you: false, alex: false, sam: false },
+    reminded: { submit: {}, agree: {} },
+    expanded: { s3: false, s5: true, s6: false },
+    budget: null,          // the budget snapshot the group is agreeing to
+    revisit: [],           // categories flagged for revision
+    revisitAsked: false,   // demo: lets "Others submit" resolve the conflict
+    shared: false,
+  });
+  let state = freshState();
+
+  /* =====================================================================
+     HELPERS
+     ===================================================================== */
+  const $ = (id) => document.getElementById(id);
+  const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
+  const range = (r) => `${money(r[0])}\u00A0–\u00A0${money(r[1])}`;   // never wrap mid-range
+  const roundTo = (x, step) => Math.round(x / step) * step;
+  const sum = (a) => a.reduce((s, x) => s + x, 0);
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const icon = (name, cls = "icon") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  const catByKey = Object.fromEntries(CATS.map((c) => [c.key, c]));
+  const listWords = (arr) => arr.length <= 1 ? arr.join("") : arr.slice(0, -1).join(", ") + " and " + arr[arr.length - 1];
+  const totals = (m) => [sum(CATS.map((c) => m[c.key][0])), sum(CATS.map((c) => m[c.key][1]))];
+
+  /* =====================================================================
+     GROUP CALCULATION
+     - Per category: common range = [highest min, lowest max].
+     - No overlap → trade-off range = [avg of mins, avg of maxes] (to $10).
+     - Total range = sum of category ranges; total target = middle, nearest $100.
+     - Category target = middle of its range in $50 steps. Rounding each one
+       independently may not add up to the total, so we start from each
+       midpoint rounded down and round up the categories closest to the next
+       step until the breakdown equals the total target exactly. Every
+       category target stays within $50 of its midpoint.
+     ===================================================================== */
+  function compute() {
+    const answers = [state.mine, ...Object.values(OTHERS[state.scenario])];
+    const cats = CATS.map((c) => {
+      const mins = answers.map((a) => a[c.key][0]), maxs = answers.map((a) => a[c.key][1]);
+      const lo = Math.max(...mins), hi = Math.min(...maxs);
+      const ok = lo <= hi;
+      const r = ok ? [lo, hi] : [roundTo(sum(mins) / mins.length, 10), roundTo(sum(maxs) / maxs.length, 10)];
+      return { key: c.key, ok, range: r, mid: (r[0] + r[1]) / 2 };
+    });
+    const total = [sum(cats.map((c) => c.range[0])), sum(cats.map((c) => c.range[1]))];
+    const target = roundTo((total[0] + total[1]) / 2, 100);
+    cats.forEach((c) => (c.target = Math.floor(c.mid / 50) * 50));
+    let ups = Math.round((target - sum(cats.map((c) => c.target))) / 50);   // always 0…4
+    [...cats].sort((a, b) => (b.mid - b.target) - (a.mid - a.target))
+      .forEach((c) => { if (ups > 0) { c.target += 50; ups--; } });
+    return {
+      cats, total, target,
+      catTargetSum: sum(cats.map((c) => c.target)),
+      conflicts: cats.filter((c) => !c.ok).map((c) => c.key),
+    };
+  }
+
+  /* =====================================================================
+     SCREEN 2 · range controls
+     ===================================================================== */
+  let totalBase = null;    // snapshot used for proportional scaling while the total is adjusted
+
+  function rangeControl(host, { id, label, scaleMax, step, get, set }) {
+    host.insertAdjacentHTML("beforeend", `
+      <div class="range-values">
+        <label class="field" for="${id}-min"><span class="fl">Min<span class="sr-only">imum for ${label}</span></span><span aria-hidden="true">$</span><input id="${id}-min" inputmode="numeric" autocomplete="off" enterkeyhint="done"></label>
+        <span class="dash" aria-hidden="true">–</span>
+        <label class="field" for="${id}-max"><span class="fl">Max<span class="sr-only">imum for ${label}</span></span><span aria-hidden="true">$</span><input id="${id}-max" inputmode="numeric" autocomplete="off" enterkeyhint="done"></label>
+      </div>
+      <div class="dual">
+        <div class="track"></div><div class="sel"></div>
+        <input type="range" id="${id}-smin" min="0" max="${scaleMax}" step="${step}" aria-label="${label} minimum">
+        <input type="range" id="${id}-smax" min="0" max="${scaleMax}" step="${step}" aria-label="${label} maximum">
+      </div>
+      <p class="error" id="${id}-err" role="alert"></p>`);
+    const minIn = $(id + "-min"), maxIn = $(id + "-max"), sMin = $(id + "-smin"), sMax = $(id + "-smax");
+    const sel = host.querySelector(".sel"), err = $(id + "-err");
+    const fmt = (n) => n.toLocaleString("en-US");
+    const parse = (v) => { const n = parseInt(String(v).replace(/[^0-9]/g, ""), 10); return Number.isFinite(n) ? n : null; };
+
+    function sync() {
+      const [lo, hi] = get();
+      sMin.value = lo; sMax.value = hi;
+      sMin.setAttribute("aria-valuetext", money(lo)); sMax.setAttribute("aria-valuetext", money(hi));
+      if (document.activeElement !== minIn) minIn.value = fmt(lo);
+      if (document.activeElement !== maxIn) maxIn.value = fmt(hi);
+      const a = (lo / scaleMax) * 100, b = (hi / scaleMax) * 100;
+      // track is inset by half a thumb (14px) on each side
+      sel.style.left = `calc(14px + (100% - 28px) * ${a / 100})`;
+      sel.style.width = `calc((100% - 28px) * ${(b - a) / 100})`;
+      sMin.style.zIndex = lo > scaleMax * 0.9 ? 3 : 1;
+    }
+    sMin.addEventListener("input", () => { err.textContent = ""; set(0, Math.min(+sMin.value, get()[1])); });
+    sMax.addEventListener("input", () => { err.textContent = ""; set(1, Math.max(+sMax.value, get()[0])); });
+
+    function onType(i) {
+      const n = parse((i ? maxIn : minIn).value);
+      if (n === null) return;
+      const v = clamp(n, 0, scaleMax);
+      const other = get()[1 - i];
+      err.textContent = (i === 0 ? v > other : v < other) ? "The minimum can't be higher than the maximum." : "";
+      if (!err.textContent) set(i, v);
+    }
+    function onBlur(i) {
+      const n = parse((i ? maxIn : minIn).value);
+      let [lo, hi] = get();
+      if (n !== null) {
+        const v = roundTo(clamp(n, 0, scaleMax), step);
+        if (i === 0) lo = v; else hi = v;
+        if (lo > hi) [lo, hi] = [hi, lo];
+        set(0, lo); set(1, hi);
+      }
+      err.textContent = "";
+      minIn.value = fmt(get()[0]); maxIn.value = fmt(get()[1]);
+    }
+    minIn.addEventListener("input", () => onType(0));
+    maxIn.addEventListener("input", () => onType(1));
+    minIn.addEventListener("blur", () => onBlur(0));
+    maxIn.addEventListener("blur", () => onBlur(1));
+    [minIn, maxIn].forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") el.blur(); }));
+    return { sync };
+  }
+
+  const controls = [];
+  function buildRanges() {
+    const total = $("total-range");
+    controls.push(rangeControl(total, {
+      id: "total", label: "Total", scaleMax: TOTAL_MAX, step: 50,
+      get: () => totals(state.mine),
+      set: (i, v) => scaleTotal(i, v),
+    }));
+    const host = $("cat-ranges");
+    CATS.forEach((c) => {
+      const card = document.createElement("section");
+      card.className = "card range-card";
+      card.id = "card-" + c.key;
+      card.setAttribute("aria-labelledby", "lbl-" + c.key);
+      card.innerHTML = `<div class="cat-head"><span class="cat-icon">${icon(c.icon, "icon sm")}</span>
+        <h3 id="lbl-${c.key}">${c.label} <span class="caption">${c.hint}</span></h3></div>`;
+      host.appendChild(card);
+      controls.push(rangeControl(card, {
+        id: c.key, label: c.label, scaleMax: c.max, step: STEP,
+        get: () => state.mine[c.key],
+        set: (i, v) => { state.mine[c.key][i] = v; totalBase = null; refreshRanges(); },
+      }));
+    });
+  }
+
+  // Distribute `total` across categories in proportion to `weights`, in $STEP units,
+  // respecting each category's cap (largest-remainder rounding so the sum is exact).
+  function distribute(total, weights, caps) {
+    const units = Math.round(total / STEP), capU = caps.map((c) => c / STEP);
+    const raw = weights.map((w) => w * units);
+    const out = raw.map((r, i) => Math.min(Math.floor(r), capU[i]));
+    let left = units - sum(out);
+    const order = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+    while (left > 0) {
+      let moved = false;
+      for (const i of order) { if (left > 0 && out[i] < capU[i]) { out[i]++; left--; moved = true; } }
+      if (!moved) break;
+    }
+    return out.map((u) => u * STEP);
+  }
+
+  // Adjusting the total min (i=0) or max (i=1) rescales every category proportionally.
+  function scaleTotal(i, value) {
+    if (!totalBase) totalBase = clone(state.mine);
+    const base = CATS.map((c) => totalBase[c.key][i]);
+    const fallback = CATS.map((c) => totalBase[c.key][1]);
+    const w = sum(base) > 0 ? base.map((b) => b / sum(base))
+            : sum(fallback) > 0 ? fallback.map((b) => b / sum(fallback))
+            : CATS.map(() => 1 / CATS.length);
+    const vals = distribute(clamp(value, 0, TOTAL_MAX), w, CATS.map((c) => c.max));
+    CATS.forEach((c, k) => {
+      const r = state.mine[c.key];
+      r[i] = vals[k];
+      if (r[0] > r[1]) r[1 - i] = r[i];   // keep min ≤ max inside each category
+    });
+    refreshRanges();
+  }
+
+  function refreshRanges() {
+    controls.forEach((c) => c.sync());
+  }
+
+  /* =====================================================================
+     STATUS LIST (collapsible, named, per-person reminders)
+     ===================================================================== */
+  function renderStatus(hostId, stage, key) {
+    const host = $(hostId);
+    const done = stage === "submit" ? state.submitted : state.agreed;
+    const n = MEMBERS.filter((m) => done[m.id]).length, N = MEMBERS.length;
+    const expanded = state.expanded[key];
+    const summary = stage === "submit" ? `${n} of ${N} have answered` : `${n} of ${N} agreed`;
+    const okLabel = stage === "submit" ? "Answered" : "Agreed";
+    const rows = MEMBERS.map((m) => {
+      const ok = !!done[m.id];
+      const chip = ok
+        ? `<span class="chip ok"><span class="g" aria-hidden="true">✓</span>${okLabel}</span>`
+        : `<span class="chip pending"><span class="g" aria-hidden="true">⏳</span>Pending</span>`;
+      const reminded = state.reminded[stage][m.id];
+      const remind = ok || m.you ? "" : reminded
+        ? `<button class="btn btn-secondary btn-compact remind" disabled aria-label="Reminder sent to ${m.name}">${icon("check", "icon sm")}Sent</button>`
+        : `<button class="btn btn-secondary btn-compact remind" data-remind="${m.id}" data-stage="${stage}" aria-label="Remind ${m.name}">${icon("bell", "icon sm")}Remind</button>`;
+      return `<div class="member">
+          <div class="avatar av-${m.id}" aria-hidden="true">${m.initial}</div>
+          <div class="name">${m.name}${m.you ? ' <span class="you">(you)</span>' : ""}</div>
+          ${chip}${remind}
+        </div>`;
+    }).join("");
+    host.innerHTML = `
+      <button class="collapse-toggle" aria-expanded="${expanded}" aria-controls="${hostId}-list" data-toggle="${key}">
+        <span class="summary">
+          <span class="strong">${summary}</span>
+          <span class="bar ${stage === "agree" ? "green" : ""}" aria-hidden="true"><span style="width:${(n / N) * 100}%"></span></span>
+        </span>
+        <span class="toggle-hint"><span>${expanded ? "Hide" : "Show"} members</span>${icon("chev", "icon sm")}</span>
+      </button>
+      <div class="member-list" id="${hostId}-list" ${expanded ? "" : "hidden"}>
+        ${rows}
+      </div>`;
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-toggle]");
+    if (t) {
+      const key = t.dataset.toggle, open = t.getAttribute("aria-expanded") !== "true";
+      state.expanded[key] = open;
+      t.setAttribute("aria-expanded", open);
+      t.querySelector(".toggle-hint > span").textContent = (open ? "Hide" : "Show") + " members";
+      $(t.getAttribute("aria-controls")).hidden = !open;
+      return;
+    }
+    const r = e.target.closest("[data-remind]");
+    if (r) {
+      const m = MEMBERS.find((x) => x.id === r.dataset.remind);
+      state.reminded[r.dataset.stage][m.id] = true;
+      r.disabled = true;
+      r.removeAttribute("data-remind");
+      r.innerHTML = `${icon("check", "icon sm")}Sent`;
+      r.setAttribute("aria-label", `Reminder sent to ${m.name}`);
+      toast(`🔔 Reminder sent to ${m.name}`);
+    }
+  });
+
+  /* =====================================================================
+     BREAKDOWN
+     ===================================================================== */
+  function breakdown(b, { mode = "target", showConflicts = false } = {}) {
+    const items = mode === "mine" ? CATS.map((c) => ({ key: c.key, ok: true })) : b.cats;
+    const rows = items.map((c) => {
+      const cat = catByKey[c.key];
+      const conflict = showConflicts && !c.ok;
+      const sub = mode === "mine"
+        ? ""
+        : `<span class="caption">${conflict ? "Trade-off range" : "Range"} ${range(c.range)}</span>
+           ${conflict ? `<span class="inline-chip"><span class="chip none"><span class="g" aria-hidden="true">⊘</span>Trade-off</span></span>` : ""}`;
+      const amt = mode === "mine" ? range(state.mine[c.key]) : money(c.target);
+      return `<div class="bd-row">
+          <span class="cat-icon">${icon(cat.icon)}</span>
+          <span class="lbl"><span>${cat.label}</span>${sub}</span>
+          <span class="amt">${amt}</span>
+        </div>`;
+    }).join("");
+    let total;
+    if (mode === "mine") {
+      total = `<div class="bd-row total"><span class="lbl"><span>Total</span><span class="caption">per person</span></span><span class="amt">${range(totals(state.mine))}</span></div>`;
+    } else {
+      total = `<div class="bd-row total"><span class="lbl"><span>Total target</span><span class="caption">Range ${range(b.total)}</span></span><span class="amt">${money(b.target)}</span></div>`;
+    }
+    return rows + total;
+  }
+
+  /* =====================================================================
+     SCREEN RENDERERS
+     ===================================================================== */
+  const renderers = {
+    "1"() {
+      $("chat-extra").innerHTML = state.shared && state.budget ? `
+        <div class="msg out">
+          <div class="bubble">✅ Our NYC budget is confirmed: <strong>${money(state.budget.target)} per person</strong>
+            <div class="result-msg">${state.budget.cats.map((c) => `${catByKey[c.key].label}: ${money(c.target)}`).join("<br>")}</div>
+            <div class="time">now · Trip Budget</div>
+          </div>
+        </div>` : "";
+      const cb = $("chat-body"); cb.scrollTop = cb.scrollHeight;
+    },
+    "2"() {
+      refreshRanges();
+      const note = $("revisit-note");
+      note.hidden = state.revisit.length === 0;
+      $("revisit-cats").textContent = listWords(state.revisit.map((k) => catByKey[k].label.toLowerCase()));
+      CATS.forEach((c) => $("card-" + c.key).classList.toggle("flag", state.revisit.includes(c.key)));
+    },
+    "3"() {
+      renderStatus("s3-status", "submit", "s3");
+      $("mine-summary").innerHTML = breakdown(null, { mode: "mine" });
+    },
+    "4a"() {
+      const b = compute();
+      $("s4a-target").textContent = money(b.target);
+      $("s4a-range").textContent = range(b.total);
+      $("s4a-breakdown").innerHTML = breakdown(b);
+      $("agree-btn").innerHTML = `${icon("check", "icon sm")}Agree to ${money(b.target)} per person`;
+    },
+    "4b"() {
+      const b = compute();
+      const names = b.conflicts.map((k) => catByKey[k].label);
+      const n = b.conflicts.length;
+      $("s4b-lead").textContent = `Everyone answered, but ranges don't overlap in ${n} ${n === 1 ? "category" : "categories"}: ${listWords(names)}.`;
+      $("s4b-status").innerHTML = b.cats.map((c) => `
+        <div class="status-row">
+          <span style="display:flex;gap:12px;align-items:center">${`<span class="cat-icon" style="width:32px;height:32px;border-radius:8px">${icon(catByKey[c.key].icon, "icon sm")}</span>`}<span class="${c.ok ? "" : "strong"}">${catByKey[c.key].label}</span></span>
+          ${c.ok ? `<span class="chip ok"><span class="g" aria-hidden="true">✓</span>Overlap</span>`
+                 : `<span class="chip none"><span class="g" aria-hidden="true">⊘</span>No overlap</span>`}
+        </div>`).join("");
+      $("s4b-tradeoff-desc").textContent =
+        `Average of everyone's ranges for ${listWords(names)}.`;
+      $("s4b-breakdown").innerHTML = breakdown(b, { showConflicts: true });
+      $("s4b-revisit-title").textContent = `Ask everyone to revisit ${listWords(names.map((s) => s.toLowerCase()))}`;
+      updateChooseBtn();
+    },
+    "5"() {
+      renderStatus("s5-status", "agree", "s5");
+      $("s5-breakdown").innerHTML = budgetBlock(state.budget);
+    },
+    "6"() {
+      const b = state.budget;
+      $("s6-label").textContent = b.conflicts.length ? "Group target · with trade-off" : "Group target";
+      $("s6-target").textContent = money(b.target);
+      $("s6-range").textContent = range(b.total);
+      $("s6-breakdown").innerHTML = breakdown(b, { showConflicts: true });
+      renderStatus("s6-status", "agree", "s6");
+    },
+  };
+
+  function budgetBlock(b) {
+    return `<div class="hero" style="padding:0 0 16px">
+        <span class="target">${money(b.target)} <small>per person</small></span>
+        <span class="caption">Range ${range(b.total)}${b.conflicts.length ? " · includes trade-off" : ""}</span>
+      </div>` + breakdown(b, { showConflicts: true });
+  }
+
+  function show(id, { focus = true } = {}) {
+    state.screen = id;
+    document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+    const el = $("s" + id);
+    renderers[id] && renderers[id]();
+    el.classList.add("active");
+    el.querySelector(".body, .chat-body") && (el.querySelector(".body, .chat-body").scrollTop = id === "1" ? 1e6 : 0);
+    if (focus) { const h = el.querySelector("[tabindex='-1']"); h && h.focus({ preventScroll: true }); }
+    document.querySelectorAll("[data-jump]").forEach((b) => b.classList.toggle("on", b.dataset.jump === id));
+  }
+  const allSubmitted = () => MEMBERS.every((m) => state.submitted[m.id]);
+  const resultScreen = () => (compute().conflicts.length ? "4b" : "4a");
+
+  /* =====================================================================
+     FLOW WIRING
+     ===================================================================== */
+  $("open-invite").addEventListener("click", () => show(state.submitted.you ? (allSubmitted() ? resultScreen() : "3") : "2"));
+  document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => show(b.dataset.go)));
+  document.querySelectorAll("[data-action='edit']").forEach((b) => b.addEventListener("click", () => show("2")));
+
+  $("submit-btn").addEventListener("click", () => {
+    if (document.querySelector("#s2 .error:not(:empty)")) { toast("Fix the highlighted range first"); return; }
+    state.submitted.you = true;
+    state.agreed = { you: false, alex: false, sam: false };
+    state.revisit = [];
+    show(allSubmitted() ? resultScreen() : "3");
+    if (!allSubmitted()) toast("🔒 Submitted privately");
+  });
+
+  function agree() {
+    state.budget = compute();
+    state.agreed.you = true;
+    show("5");
+    toast(`✓ You agreed to ${money(state.budget.target)}`);
+  }
+  $("agree-btn").addEventListener("click", agree);
+
+  const choice = () => document.querySelector("input[name=compromise]:checked").value;
+  function updateChooseBtn() {
+    const b = compute();
+    $("choose-btn").innerHTML = choice() === "tradeoff"
+      ? `${icon("check", "icon sm")}Agree to ${money(b.target)} trade-off`
+      : `${icon("bell", "icon sm")}Ask the group to revisit`;
+  }
+  document.querySelectorAll("input[name=compromise]").forEach((r) => r.addEventListener("change", updateChooseBtn));
+  $("choose-btn").addEventListener("click", () => {
+    if (choice() === "tradeoff") return agree();
+    state.revisit = compute().conflicts;
+    state.revisitAsked = true;
+    MEMBERS.forEach((m) => (state.submitted[m.id] = false));
+    state.reminded.submit = {};
+    show("2");
+    toast("🔔 Asked everyone to revisit");
+  });
+
+  $("share-btn").addEventListener("click", () => { state.shared = true; show("1"); toast("Shared in Team Machop"); });
+
+  /* =====================================================================
+     TOAST
+     ===================================================================== */
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+  }
+
+  /* =====================================================================
+     DEMO CONTROLS (Wizard of Oz)
+     ===================================================================== */
+  function ensureScenario(sc) {
+    state.scenario = sc;
+    document.querySelector(`input[name=scenario][value=${sc}]`).checked = true;
+    const conflicts = compute().conflicts.length > 0;
+    if ((sc === "overlap") === conflicts) { state.mine = clone(DEFAULT_MINE); totalBase = null; }
+  }
+  function jump(id) {
+    const all = () => MEMBERS.forEach((m) => (state.submitted[m.id] = true));
+    if (id === "3") { state.submitted = { you: true, alex: true, sam: false }; }
+    if (id === "4a") { all(); ensureScenario("overlap"); state.agreed = { you: false, alex: false, sam: false }; }
+    if (id === "4b") { all(); ensureScenario("conflict"); state.agreed = { you: false, alex: false, sam: false }; }
+    if (id === "5" || id === "6") {
+      all();
+      if (!state.budget) state.budget = compute();
+      state.agreed = id === "6" ? { you: true, alex: true, sam: true } : { you: true, alex: false, sam: false };
+    }
+    show(id);
+  }
+  document.querySelectorAll("[data-jump]").forEach((b) => b.addEventListener("click", () => { jump(b.dataset.jump); closeDemo(); }));
+  document.querySelectorAll("input[name=scenario]").forEach((r) => r.addEventListener("change", () => {
+    state.scenario = r.value;
+    if (["4a", "4b"].includes(state.screen)) show(resultScreen(), { focus: false });
+  }));
+  $("sim-submit").addEventListener("click", () => {
+    MEMBERS.forEach((m) => { if (!m.you) state.submitted[m.id] = true; });
+    // After a "revisit" request, Sam lowers the hotel range so the group overlaps.
+    if (state.revisitAsked && state.scenario === "conflict") {
+      state.scenario = "overlap";
+      document.querySelector("input[name=scenario][value=overlap]").checked = true;
+    }
+    state.revisitAsked = false;
+    if (state.submitted.you) show(resultScreen());
+    else { toast("Alex and Sam have answered"); }
+    closeDemo();
+  });
+  $("sim-agree").addEventListener("click", () => {
+    if (!state.budget) return toast("Agree to a budget first (screen 4)");
+    const next = MEMBERS.find((m) => !state.agreed[m.id] && !m.you) || (!state.agreed.you && MEMBERS[0]);
+    if (!next) return;
+    state.agreed[next.id] = true;
+    if (state.screen === "5") renderStatus("s5-status", "agree", "s5");
+    toast(`✓ ${next.name} agreed`);
+    if (MEMBERS.every((m) => state.agreed[m.id])) setTimeout(() => show("6"), 700);
+    closeDemo();
+  });
+  $("sim-reset").addEventListener("click", () => {
+    state = freshState(); totalBase = null;
+    document.querySelector("input[name=scenario][value=overlap]").checked = true;
+    document.querySelector("input[name=compromise][value=tradeoff]").checked = true;
+    show("1"); closeDemo();
+  });
+
+  const fab = $("demo-fab");
+  function closeDemo() { document.body.classList.remove("demo-open"); fab.setAttribute("aria-expanded", "false"); }
+  fab.addEventListener("click", () => {
+    const open = document.body.classList.toggle("demo-open");
+    fab.setAttribute("aria-expanded", open);
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "h" || e.key === "H") && !["INPUT"].includes(document.activeElement.tagName)) {
+      document.body.classList.toggle("demo-hidden");
+    }
+    if (e.key === "Escape") closeDemo();
+  });
+
+  /* =====================================================================
+     DESKTOP: scale the 390×844 phone frame to fit the window
+     ===================================================================== */
+  const isPhone = () => matchMedia("(max-width: 520px), (display-mode: standalone)").matches;
+  function fit() {
+    const dev = $("device"), wrap = $("device-wrap");
+    if (isPhone()) { dev.style.transform = ""; wrap.style.width = wrap.style.height = ""; return; }
+    const s = Math.min(1, (innerHeight - 48) / 868);
+    dev.style.transform = s < 1 ? `scale(${s})` : "";
+    wrap.style.width = 414 * s + "px"; wrap.style.height = 868 * s + "px";
+  }
+  addEventListener("resize", fit);
+
+  /* =====================================================================
+     BOOT  (URL params for screenshots, e.g. ?screen=4b&controls=0)
+     ===================================================================== */
+  buildRanges();
+  fit();
+  const p = new URLSearchParams(location.search);
+  if (p.get("controls") === "0") document.body.classList.add("demo-hidden");
+  if (p.get("expanded") === "1") state.expanded.s3 = true;
+  const start = p.get("screen") || "1";
+  if (["1", "2", "3", "4a", "4b", "5", "6"].includes(start)) jump(start); else show("1");
+  if (p.get("screen") === "5" && p.get("agreed")) {
+    p.get("agreed").split(",").forEach((id) => (state.agreed[id] = true)); show("5");
+  }
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
