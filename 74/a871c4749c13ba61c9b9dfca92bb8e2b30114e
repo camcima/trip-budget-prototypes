@@ -1,0 +1,25 @@
+README.md
+  s_db1967705e0713::t_9458e01f7acbf4 12-15
+hifi/index.html
+  s_db1967705e0713::t_e2265e9ceaf842 1-1209
+hifi/manifest.webmanifest
+  s_db1967705e0713::t_148ca4c25832dc 1-16
+hifi/sw.js
+  s_db1967705e0713::t_5b443a0ddb58a6 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "74a871c4749c13ba61c9b9dfca92bb8e2b30114e",
+  "prompts": {},
+  "sessions": {
+    "s_db1967705e0713": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cc59918-a9fe-42b2-896d-3b9b0a582c4e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
