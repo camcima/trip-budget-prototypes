@@ -184,6 +184,7 @@ button { cursor: pointer; }
 .invite-top .app-glyph { width: 20px; height: 20px; border-radius: 6px; background: var(--primary); display: grid; place-items: center; }
 .invite-main { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .invite-main .strong { line-height: 1.35; }
+#invite-status .chip { white-space: normal; height: auto; min-height: 28px; padding: 4px 12px; }
 .chat-input { flex: none; display: flex; gap: 8px; align-items: center; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
 .chat-input .fake { flex: 1; height: 40px; border-radius: var(--r-chip); border: 1px solid var(--border); padding: 0 16px; display: flex; align-items: center; color: var(--text-2); }
 .result-msg { margin-top: 4px; background: rgba(255,255,255,.14); border-radius: 8px; padding: 8px; font-size: var(--fs-caption); }
@@ -436,6 +437,7 @@ body.demo-hidden .demo, body.demo-hidden .demo-fab { display: none !important; }
                   <div class="invite-main">
                     <div class="strong">What's your budget for the NYC trip?</div>
                     <div class="caption">🔒 Private · 4 categories · about 1 min</div>
+                    <div id="invite-status" aria-live="polite" hidden></div>
                     <button class="btn btn-primary" id="open-invite">Add my range</button>
                   </div>
                 </div>
@@ -973,6 +975,17 @@ body.demo-hidden .demo, body.demo-hidden .demo-fab { display: none !important; }
      ===================================================================== */
   const renderers = {
     "1"() {
+      const n = (o) => MEMBERS.filter((m) => o[m.id]).length;
+      const confirmed = MEMBERS.every((m) => state.agreed[m.id]);
+      const st = $("invite-status"), btn = $("open-invite");
+      let label = "Add my range", text = "";
+      if (confirmed && state.budget) { label = "View budget"; text = `Confirmed · ${money(state.budget.target)} per person`; }
+      else if (state.agreed.you) { label = "View status"; text = `You agreed · ${n(state.agreed)} of ${MEMBERS.length}`; }
+      else if (state.submitted.you && allSubmitted()) { label = "View result"; text = "Everyone answered"; }
+      else if (state.submitted.you) { label = "View status"; text = `You answered · ${n(state.submitted)} of ${MEMBERS.length}`; }
+      btn.textContent = label;
+      st.hidden = !text;
+      st.innerHTML = text ? `<span class="chip ok"><span class="g" aria-hidden="true">✓</span>${text}</span>` : "";
       $("chat-extra").innerHTML = state.shared && state.budget ? `
         <div class="msg out">
           <div class="bubble">✅ Our NYC budget is confirmed: <strong>${money(state.budget.target)} per person</strong>
@@ -1054,7 +1067,11 @@ body.demo-hidden .demo, body.demo-hidden .demo-fab { display: none !important; }
   /* =====================================================================
      FLOW WIRING
      ===================================================================== */
-  $("open-invite").addEventListener("click", () => show(state.submitted.you ? (allSubmitted() ? resultScreen() : "3") : "2"));
+  $("open-invite").addEventListener("click", () => {
+    if (MEMBERS.every((m) => state.agreed[m.id]) && state.budget) return show("6");
+    if (state.agreed.you) return show("5");
+    show(state.submitted.you ? (allSubmitted() ? resultScreen() : "3") : "2");
+  });
   document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => show(b.dataset.go)));
   document.querySelectorAll("[data-action='edit']").forEach((b) => b.addEventListener("click", () => show("2")));
 

@@ -1,6 +1,6 @@
 /* Offline support for the Trip Budget prototype.
    App shell: network-first with cache fallback. Google Fonts: stale-while-revalidate. */
-const VERSION = "trip-budget-v2";
+const VERSION = "trip-budget-v3";
 const SHELL = [
   "./",
   "./index.html",
