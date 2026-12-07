@@ -1,0 +1,21 @@
+hifi/index.html
+  s_afc137b0e78a74::t_55940cd52120c3 187,440,978-988,1070-1074
+hifi/sw.js
+  s_afc137b0e78a74::t_d9041e8eba290d 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5fc7a7feeaa862241d5427407271f7c3ab5d6b62",
+  "prompts": {},
+  "sessions": {
+    "s_afc137b0e78a74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16d69f83-22d8-4684-819e-7ba2beb6c0ce",
+        "model": "unknown"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
